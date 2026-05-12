@@ -30,16 +30,6 @@ npm start
    - **Environment:** Node
 5. Нажми Deploy — через 2-3 минуты сайт будет доступен
 
-## Структура проекта
-
-```
-watchparty/
-├── server.js          # Сервер Node.js + Socket.io
-├── package.json       # Зависимости
-├── public/
-│   └── index.html     # Фронтенд (весь интерфейс)
-└── README.md
-```
 
 ## Функционал
 
