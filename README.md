@@ -15,22 +15,6 @@ npm start
 # Открой http://localhost:3000
 ```
 
-## Деплой на Render.com (бесплатно)
-
-1. Загрузи проект на GitHub:
-   - Зарегистрируйся на github.com
-   - Создай новый репозиторий (New repository)
-   - Загрузи все файлы проекта
-
-2. Зайди на render.com → New → Web Service
-3. Подключи свой GitHub репозиторий
-4. Настройки:
-   - **Build Command:** `npm install`
-   - **Start Command:** `npm start`
-   - **Environment:** Node
-5. Нажми Deploy — через 2-3 минуты сайт будет доступен
-
-
 ## Функционал
 
 - ✅ Создание комнат с уникальным кодом
