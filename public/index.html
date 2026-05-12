@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>WatchParty — смотри вместе</title>
+<script src="/socket.io/socket.io.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0f0f0f;--bg2:#1a1a1a;--bg3:#242424;--bg4:#2e2e2e;
+  --text:#e8e8e8;--text2:#999;--text3:#555;
+  --purple:#7F77DD;--purple2:#534AB7;--purple-dim:rgba(127,119,221,.15);
+  --border:#2a2a2a;--radius:10px;--radius-sm:6px;
+}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+.screen{display:none}
+.screen.active{display:flex;flex-direction:column}
+
+#lobby{align-items:center;justify-content:center;gap:1.2rem;text-align:center;padding:2.5rem;min-height:100vh}
+.logo{font-size:32px;font-weight:600;letter-spacing:-1px}.logo span{color:var(--purple)}
+.sub{font-size:14px;color:var(--text2);max-width:400px;line-height:1.6}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%;max-width:460px}
+.card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:1.2rem;text-align:left;cursor:pointer;transition:border-color .15s,background .15s}
+.card:hover{border-color:var(--purple);background:var(--bg3)}
+.card i{font-size:24px;color:var(--purple);margin-bottom:8px;display:block}
+.card h3{font-size:15px;font-weight:500;margin-bottom:4px}
+.card p{font-size:12px;color:var(--text2)}
+.form-box{width:100%;max-width:460px;display:none;flex-direction:column;gap:10px}
+.form-box.open{display:flex}
+input[type=text]{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 14px;font-size:14px;color:var(--text);outline:none;width:100%;transition:border-color .15s}
+input[type=text]:focus{border-color:var(--purple)}
+input[type=text]::placeholder{color:var(--text3)}
+button{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:9px 16px;font-size:13px;color:var(--text);cursor:pointer;transition:background .15s,border-color .15s}
+button:hover{background:var(--bg3);border-color:var(--text3)}
+.btn-p{background:var(--purple);color:#fff;border-color:var(--purple);font-weight:500}
+.btn-p:hover{background:var(--purple2);border-color:var(--purple2)}
+.err{font-size:12px;color:#e05555;text-align:center;display:none}
+
+#room{flex-direction:row;height:100vh;min-height:500px}
+.vs{flex:1;display:flex;flex-direction:column;min-width:0;overflow:hidden}
+
+.srcbar{padding:8px 12px;background:var(--bg2);border-bottom:1px solid var(--border);display:flex;gap:6px;align-items:center;flex-wrap:wrap;flex-shrink:0}
+.stab{font-size:12px;padding:5px 12px;border-radius:99px;border:1px solid var(--border);background:transparent;color:var(--text2);cursor:pointer;transition:all .15s;white-space:nowrap}
+.stab:hover{border-color:var(--purple);color:var(--purple)}
+.stab.on{background:var(--purple-dim);border-color:var(--purple);color:var(--purple)}
+.src-panel{display:none;padding:8px 12px;background:var(--bg2);border-bottom:1px solid var(--border);gap:8px;align-items:center;flex-shrink:0}
+.src-panel.open{display:flex}
+.src-panel input[type=text]{background:var(--bg3);font-size:13px;padding:7px 12px;flex:1}
+.src-panel .btn-sm{font-size:12px;padding:7px 14px;background:var(--purple);border-color:var(--purple);color:#fff;white-space:nowrap}
+.src-panel .btn-sm:hover{background:var(--purple2)}
+.src-file{display:none;padding:10px 12px;background:var(--bg2);border-bottom:1px solid var(--border);flex-direction:column;gap:6px;flex-shrink:0}
+.src-file.open{display:flex}
+.dropzone{border:1.5px dashed var(--border);border-radius:var(--radius-sm);padding:16px;text-align:center;color:var(--text3);cursor:pointer;transition:border-color .2s,color .2s;font-size:13px}
+.dropzone:hover,.dropzone.drag{border-color:var(--purple);color:var(--purple)}
+.dropzone i{font-size:32px;display:block;margin-bottom:6px}
+.dropzone input[type=file]{display:none}
+.demo-wrap{display:none;padding:8px 12px;background:var(--bg2);border-bottom:1px solid var(--border);flex-wrap:wrap;gap:6px;flex-shrink:0}
+.demo-wrap.open{display:flex}
+.demo-wrap button{font-size:12px;padding:5px 12px;border-radius:99px;border-color:var(--border);color:var(--text2)}
+.demo-wrap button:hover{border-color:var(--purple);color:var(--purple)}
+
+.vw{flex:1;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}
+.vw video{width:100%;height:100%;object-fit:contain}
+.vw iframe{width:100%;height:100%;border:none}
+.vplace{text-align:center;color:var(--text3);padding:2rem;display:flex;flex-direction:column;align-items:center;gap:10px}
+.vplace i{font-size:48px}
+.vplace h2{font-size:16px;font-weight:400}
+.vplace p{font-size:13px;line-height:1.6}
+
+.ctrls{padding:10px 14px;background:var(--bg2);border-top:1px solid var(--border);display:none;align-items:center;gap:10px;flex-shrink:0}
+.cb{background:transparent;border:none;color:var(--text2);font-size:20px;padding:4px 6px;cursor:pointer;border-radius:6px;display:flex;align-items:center;transition:color .15s}
+.cb:hover{color:var(--text)}
+.prog{flex:1;height:4px;background:var(--bg4);border-radius:2px;cursor:pointer;min-width:0;position:relative}
+.pf{height:100%;background:var(--purple);border-radius:2px;pointer-events:none}
+.tdisp{font-size:12px;color:var(--text2);white-space:nowrap;min-width:90px;text-align:right}
+.volr{display:flex;align-items:center;gap:5px;color:var(--text3)}
+.volr input[type=range]{width:60px;accent-color:var(--purple);cursor:pointer}
+.rt-note{font-size:11px;color:var(--text3);display:none;white-space:nowrap}
+
+.cs{width:280px;flex-shrink:0;display:flex;flex-direction:column;border-left:1px solid var(--border);background:var(--bg)}
+.rbar{padding:10px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;flex-shrink:0}
+.rcode-label{font-size:12px;color:var(--text2)}
+.rcode-val{font-family:monospace;font-size:16px;font-weight:600;color:var(--text);letter-spacing:2px}
+.copy-btn{font-size:12px;padding:3px 9px;color:var(--text2);border-color:transparent}
+.copy-btn:hover{color:var(--purple);border-color:var(--purple)}
+.leave-btn{margin-left:auto;font-size:12px;padding:4px 10px;color:var(--text2)}
+.leave-btn:hover{color:#e05555;border-color:#e05555}
+.chdr{padding:10px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.chdr h3{font-size:14px;font-weight:500}
+.ubadge{font-size:11px;padding:2px 8px;border-radius:99px;background:var(--purple-dim);color:var(--purple)}
+.msgs{flex:1;overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.msgs::-webkit-scrollbar{width:3px}
+.msgs::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:2px}
+.msg .mw{font-size:11px;font-weight:500;color:var(--purple);margin-bottom:2px}
+.msg .mt{font-size:13px;line-height:1.45;word-break:break-word}
+.msys{font-size:11px;color:var(--text3);text-align:center;padding:3px 0;font-style:italic}
+.cinp{padding:10px;border-top:1px solid var(--border);display:flex;gap:6px;flex-shrink:0}
+.cinp input[type=text]{font-size:13px;padding:8px 12px;border-radius:20px;flex:1}
+.cinp button{padding:8px 10px;border-radius:20px}
+
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 18px;font-size:13px;color:var(--text);opacity:0;transition:opacity .3s;pointer-events:none;z-index:999}
+.toast.show{opacity:1}
+
+@media(max-width:600px){
+  #room{flex-direction:column}
+  .cs{width:100%;height:220px;border-left:none;border-top:1px solid var(--border)}
+}
+</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css"/>
+</head>
+<body>
+
+<!-- LOBBY -->
+<div id="lobby" class="screen active">
+  <h1 class="logo">Watch<span>Party</span></h1>
+  <p class="sub">Смотрите видео вместе — синхронно. Файлы с ПК, прямые ссылки, YouTube и Rutube.</p>
+  <div class="cards">
+    <div class="card" onclick="showCreate()">
+      <i class="ti ti-plus"></i><h3>Создать комнату</h3><p>Стань хостом, зови друзей по коду</p>
+    </div>
+    <div class="card" onclick="showJoin()">
+      <i class="ti ti-door-enter"></i><h3>Войти по коду</h3><p>Введи 4-буквенный код комнаты</p>
+    </div>
+  </div>
+  <div id="cform" class="form-box">
+    <input type="text" id="rname" placeholder="Название комнаты (необязательно)"/>
+    <input type="text" id="uname-c" placeholder="Твоё имя" value="Гость"/>
+    <button class="btn-p" onclick="createRoom()">Создать и войти</button>
+  </div>
+  <div id="jform" class="form-box">
+    <input type="text" id="jcode" placeholder="КОД" maxlength="5"
+      style="text-transform:uppercase;font-family:monospace;letter-spacing:4px;font-size:20px;text-align:center"/>
+    <input type="text" id="uname-j" placeholder="Твоё имя" value="Гость"/>
+    <p id="jerr" class="err">Комната не найдена. Проверь код.</p>
+    <button class="btn-p" onclick="joinRoom()">Войти</button>
+  </div>
+</div>
+
+<!-- ROOM -->
+<div id="room" class="screen">
+  <div class="vs">
+    <div class="srcbar">
+      <span style="font-size:12px;color:var(--text3);margin-right:2px">Источник:</span>
+      <button class="stab on" id="tab-file"    onclick="switchTab('file')"><i class="ti ti-file-upload"></i> Файл с ПК</button>
+      <button class="stab"    id="tab-url"     onclick="switchTab('url')"><i class="ti ti-link"></i> Прямая ссылка</button>
+      <button class="stab"    id="tab-youtube" onclick="switchTab('youtube')"><i class="ti ti-brand-youtube"></i> YouTube</button>
+      <button class="stab"    id="tab-rutube"  onclick="switchTab('rutube')"><i class="ti ti-video"></i> Rutube</button>
+      <button class="stab"    id="tab-demo"    onclick="switchTab('demo')"><i class="ti ti-movie"></i> Демо</button>
+    </div>
+
+    <div class="src-file open" id="panel-file">
+      <div class="dropzone" id="dz" onclick="document.getElementById('fi').click()"
+        ondragover="event.preventDefault();this.classList.add('drag')"
+        ondragleave="this.classList.remove('drag')"
+        ondrop="handleDrop(event)">
+        <i class="ti ti-upload"></i>
+        Нажми или перетащи видеофайл сюда<br>
+        <span style="font-size:12px;color:var(--text3)">mp4, mkv, avi, mov, webm</span>
+        <input type="file" id="fi" accept="video/*" onchange="loadFile(this)"/>
+      </div>
+      <p style="font-size:11px;color:var(--text3);text-align:center">
+        ⚠ Каждый загружает файл локально. Чтобы синхронизация работала — все должны загрузить <b>одинаковый файл</b>.
+      </p>
+    </div>
+
+    <div class="src-panel" id="panel-url">
+      <input type="text" id="vurl" placeholder="https://example.com/video.mp4"/>
+      <button class="btn-sm" onclick="loadUrl()">Загрузить всем</button>
+    </div>
+    <div class="src-panel" id="panel-youtube">
+      <input type="text" id="yturl" placeholder="https://youtube.com/watch?v=... или youtu.be/..."/>
+      <button class="btn-sm" onclick="loadYouTube()">Загрузить всем</button>
+    </div>
+    <div class="src-panel" id="panel-rutube">
+      <input type="text" id="rturl" placeholder="https://rutube.ru/video/..."/>
+      <button class="btn-sm" onclick="loadRutube()">Загрузить всем</button>
+    </div>
+    <div class="demo-wrap" id="panel-demo">
+      <button onclick="loadDemo('https://media.w3.org/2010/05/sintel/trailer.mp4','Sintel')">🐉 Sintel</button>
+      <button onclick="loadDemo('https://media.w3.org/2010/05/bunny/movie.mp4','Big Buck Bunny')">🐰 Big Buck Bunny</button>
+      <button onclick="loadDemo('https://media.w3.org/2010/05/video/movie_300.mp4','W3C Test')">🎬 W3C Test</button>
+    </div>
+
+    <div class="vw" id="vw">
+      <div class="vplace">
+        <i class="ti ti-device-tv"></i>
+        <h2>Выбери источник видео</h2>
+        <p>Файл с ПК, прямая ссылка, YouTube или Rutube</p>
+      </div>
+    </div>
+
+    <div class="ctrls" id="ctrls">
+      <button class="cb" id="pbtn" onclick="togglePlay()"><i class="ti ti-player-play"></i></button>
+      <button class="cb" id="skipbk" onclick="skip(-10)"><i class="ti ti-rewind"></i></button>
+      <button class="cb" id="skipfw" onclick="skip(10)"><i class="ti ti-fast-forward"></i></button>
+      <div class="prog" id="prog" onclick="seekV(event)">
+        <div class="pf" id="pf" style="width:0%"></div>
+      </div>
+      <span class="tdisp" id="tdisp">0:00 / 0:00</span>
+      <div class="volr" id="volr">
+        <i class="ti ti-volume"></i>
+        <input type="range" min="0" max="1" step="0.05" value="0.8" oninput="setVol(this.value)"/>
+      </div>
+      <span class="rt-note" id="rt-note">Перемотка — в плеере Rutube</span>
+      <button class="cb" onclick="goFull()"><i class="ti ti-maximize"></i></button>
+    </div>
+  </div>
+
+  <div class="cs">
+    <div class="rbar">
+      <span class="rcode-label">Код:</span>
+      <span class="rcode-val" id="rcode">----</span>
+      <button class="copy-btn" onclick="copyCode()"><i class="ti ti-copy"></i></button>
+      <button class="leave-btn" onclick="leaveRoom()"><i class="ti ti-logout"></i> Выйти</button>
+    </div>
+    <div class="chdr"><h3>Чат</h3><span class="ubadge" id="ucnt">0 чел.</span></div>
+    <div class="msgs" id="msgs"></div>
+    <div class="cinp">
+      <input type="text" id="minp" placeholder="Сообщение..." onkeydown="if(event.key==='Enter')sendMsg()"/>
+      <button class="btn-p" onclick="sendMsg()"><i class="ti ti-send"></i></button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════
+// YouTube IFrame API — грузим заранее
+// ═══════════════════════════════════════════════
+var YT_READY = false, ytCallbacks = [];
+window.onYouTubeIframeAPIReady = function() {
+  YT_READY = true; ytCallbacks.forEach(fn => fn()); ytCallbacks = [];
+};
+(function(){ var s=document.createElement('script'); s.src='https://www.youtube.com/iframe_api'; document.head.appendChild(s); })();
+function onYTReady(fn){ YT_READY ? fn() : ytCallbacks.push(fn); }
+
+// ═══════════════════════════════════════════════
+// Глобальное состояние
+// ═══════════════════════════════════════════════
+const socket = io();
+let myName='Гость', myRoom=null;
+let vid=null, ytPlayer=null, rtFrame=null;
+let currentType=null;   // 'video' | 'youtube' | 'rutube'
+let isBroadcast=false;  // должны ли мы слать события по сети
+let dur=0;
+let ytPollTimer=null;
+
+// ── КЛЮЧЕВОЙ МЕХАНИЗМ СИНХРОНИЗАЦИИ ──────────────────────────
+// syncing=true означает "это команда пришла с сервера, не отсылай обратно"
+let syncing = false;
+function withSync(fn, delay=600) {
+  syncing = true;
+  fn();
+  setTimeout(()=>{ syncing=false; }, delay);
+}
+
+// ═══════════════════════════════════════════════
+// LOBBY
+// ═══════════════════════════════════════════════
+function showCreate(){ document.getElementById('cform').classList.add('open'); document.getElementById('jform').classList.remove('open'); }
+function showJoin(){ document.getElementById('jform').classList.add('open'); document.getElementById('cform').classList.remove('open'); }
+
+function createRoom(){
+  const rn=document.getElementById('rname').value;
+  myName=document.getElementById('uname-c').value||'Гость';
+  socket.emit('create_room',{roomName:rn,userName:myName},(res)=>{
+    if(res.ok){ myRoom=res.code; enterRoom(res.code,res.roomName); }
+  });
+}
+function joinRoom(){
+  const code=document.getElementById('jcode').value.toUpperCase().trim();
+  if(!code) return;
+  myName=document.getElementById('uname-j').value||'Гость';
+  document.getElementById('jerr').style.display='none';
+  socket.emit('join_room',{code,userName:myName},(res)=>{
+    if(!res.ok){ document.getElementById('jerr').style.display='block'; return; }
+    myRoom=code; enterRoom(code,res.roomName);
+  });
+}
+function enterRoom(code,roomName){
+  document.getElementById('lobby').classList.remove('active');
+  document.getElementById('room').classList.add('active');
+  document.getElementById('rcode').textContent=code;
+  document.title='WatchParty — '+roomName;
+}
+function leaveRoom(){
+  socket.emit('leave');
+  document.getElementById('room').classList.remove('active');
+  document.getElementById('lobby').classList.add('active');
+  document.title='WatchParty';
+  destroyAll(); resetUI();
+  document.getElementById('msgs').innerHTML='';
+  myRoom=null;
+}
+
+// ═══════════════════════════════════════════════
+// ВКЛАДКИ
+// ═══════════════════════════════════════════════
+function switchTab(t){
+  ['file','url','youtube','rutube','demo'].forEach(n=>{
+    document.getElementById('tab-'+n).classList.toggle('on',n===t);
+    const el=document.getElementById('panel-'+n);
+    if(el) el.classList.toggle('open',n===t);
+  });
+}
+
+// ═══════════════════════════════════════════════
+// ЗАГРУЗКА ВИДЕО
+// ═══════════════════════════════════════════════
+function handleDrop(e){
+  e.preventDefault(); document.getElementById('dz').classList.remove('drag');
+  const f=e.dataTransfer.files[0];
+  if(f&&f.type.startsWith('video/')) loadLocalFile(f);
+}
+function loadFile(inp){ if(inp.files[0]) loadLocalFile(inp.files[0]); }
+
+function loadLocalFile(file){
+  sys('📁 '+file.name+' (локально)');
+  buildVideoPlayer(URL.createObjectURL(file), false);
+  // Сообщаем другим что у нас локальный файл — они должны тоже загрузить свой
+  socket.emit('load_video',{src:'__local__',videoType:'local'});
+}
+
+function loadUrl(){
+  const u=document.getElementById('vurl').value.trim(); if(!u) return;
+  socket.emit('load_video',{src:u,videoType:'video'});
+  buildVideoPlayer(u, true);
+}
+
+function loadYouTube(){
+  const raw=document.getElementById('yturl').value.trim();
+  const id=extractYTId(raw);
+  if(!id){ toast('Не удалось распознать YouTube ссылку'); return; }
+  socket.emit('load_video',{src:id,videoType:'youtube'});
+  buildYTPlayer(id, true);
+}
+
+function loadRutube(){
+  const raw=document.getElementById('rturl').value.trim();
+  const id=extractRTId(raw);
+  if(!id){ toast('Не удалось распознать Rutube ссылку'); return; }
+  socket.emit('load_video',{src:id,videoType:'rutube'});
+  buildRutubePlayer(id, true);
+}
+
+function loadDemo(url,title){
+  socket.emit('load_video',{src:url,videoType:'video'});
+  sys('Демо: '+title);
+  buildVideoPlayer(url, true);
+  switchTab('demo');
+}
+
+// ═══════════════════════════════════════════════
+// ПОСТРОЕНИЕ ПЛЕЕРОВ
+// ═══════════════════════════════════════════════
+
+function buildVideoPlayer(src, broadcast){
+  destroyAll();
+  currentType='video';
+  isBroadcast=broadcast;
+  setRutubeMode(false);
+
+  const wrap=document.getElementById('vw');
+  wrap.innerHTML='';
+  const v=document.createElement('video');
+  v.style.cssText='width:100%;height:100%;object-fit:contain;background:#000';
+  v.preload='metadata'; v.volume=0.8; v.src=src;
+  wrap.appendChild(v);
+  vid=v; dur=0;
+  document.getElementById('ctrls').style.display='flex';
+
+  v.addEventListener('loadedmetadata',()=>{ dur=v.duration; updT(); });
+  v.addEventListener('timeupdate',()=>{
+    if(!dur) return;
+    document.getElementById('pf').style.width=((v.currentTime/dur)*100).toFixed(2)+'%';
+    updT();
+  });
+
+  // play — шлём на сервер ТОЛЬКО если это действие пользователя (не syncing)
+  v.addEventListener('play',()=>{
+    setPbtn(true);
+    if(!syncing && isBroadcast) socket.emit('play',{time:v.currentTime});
+  });
+  v.addEventListener('pause',()=>{
+    setPbtn(false);
+    if(!syncing && isBroadcast) socket.emit('pause',{time:v.currentTime});
+  });
+  // seeked — ручная перемотка (но не та что мы сделали программно)
+  v.addEventListener('seeked',()=>{
+    if(!syncing && isBroadcast) socket.emit('seek',{time:v.currentTime});
+  });
+  v.addEventListener('error',()=>sys('⚠ Не удалось загрузить видео.'));
+
+  // Автоплей: помечаем как syncing чтобы не слать 'play' в сеть
+  withSync(()=>{ v.play().catch(()=>{}); }, 1200);
+}
+
+function buildYTPlayer(videoId, broadcast){
+  destroyAll();
+  currentType='youtube';
+  isBroadcast=broadcast;
+  setRutubeMode(false);
+
+  const wrap=document.getElementById('vw');
+  wrap.innerHTML='<div id="yt-div" style="width:100%;height:100%"></div>';
+  document.getElementById('ctrls').style.display='flex';
+
+  onYTReady(()=>{
+    ytPlayer=new YT.Player('yt-div',{
+      videoId: videoId,
+      width:'100%', height:'100%',
+      playerVars:{ autoplay:1, rel:0, modestbranding:1, enablejsapi:1, origin:location.origin },
+      events:{
+        onReady(e){
+          e.target.setVolume(80);
+          // Пропускаем autoplay-событие
+          withSync(()=>{ e.target.playVideo(); }, 1500);
+          startYTPoll();
+          setTimeout(()=>{
+            const fr=wrap.querySelector('iframe');
+            if(fr){ fr.style.width='100%'; fr.style.height='100%'; }
+          },300);
+        },
+        onStateChange(e){
+          if(syncing) return; // игнорируем — это мы сами поменяли состояние
+          if(e.data===YT.PlayerState.PLAYING){
+            setPbtn(true);
+            if(isBroadcast) socket.emit('play',{time:ytPlayer.getCurrentTime()});
+          }
+          if(e.data===YT.PlayerState.PAUSED){
+            setPbtn(false);
+            if(isBroadcast) socket.emit('pause',{time:ytPlayer.getCurrentTime()});
+          }
+        }
+      }
+    });
+  });
+}
+
+function startYTPoll(){
+  if(ytPollTimer) clearInterval(ytPollTimer);
+  ytPollTimer=setInterval(()=>{
+    if(!ytPlayer||typeof ytPlayer.getCurrentTime!=='function') return;
+    const t=ytPlayer.getCurrentTime(), d=ytPlayer.getDuration();
+    if(d>0){ dur=d; document.getElementById('pf').style.width=((t/d)*100).toFixed(2)+'%'; updT(); }
+    const st=ytPlayer.getPlayerState();
+    if(st===YT.PlayerState.PLAYING) setPbtn(true);
+    if(st===YT.PlayerState.PAUSED||st===YT.PlayerState.ENDED) setPbtn(false);
+  },500);
+}
+
+function buildRutubePlayer(videoId, broadcast){
+  destroyAll();
+  currentType='rutube';
+  isBroadcast=broadcast;
+  setRutubeMode(true);
+
+  const wrap=document.getElementById('vw');
+  const url=`https://rutube.ru/play/embed/${videoId}?autoplay=1`;
+  wrap.innerHTML=`<iframe src="${url}" allowfullscreen allow="autoplay;encrypted-media" style="width:100%;height:100%;border:none"></iframe>`;
+  rtFrame=wrap.querySelector('iframe');
+  document.getElementById('ctrls').style.display='flex';
+  sys('ℹ Rutube: play/pause синхронизируются. Перемотка — через встроенный плеер.');
+}
+
+// ═══════════════════════════════════════════════
+// КОНТРОЛЫ (пользовательские действия)
+// ═══════════════════════════════════════════════
+function togglePlay(){
+  if(currentType==='video'&&vid){
+    // просто вызываем — события play/pause сами пошлют в сеть
+    vid.paused ? vid.play() : vid.pause();
+  } else if(currentType==='youtube'&&ytPlayer){
+    const st=ytPlayer.getPlayerState();
+    if(st===YT.PlayerState.PLAYING){
+      ytPlayer.pauseVideo();
+      // onStateChange пошлёт pause
+    } else {
+      ytPlayer.playVideo();
+      // onStateChange пошлёт play
+    }
+  } else if(currentType==='rutube'&&rtFrame){
+    rtFrame.contentWindow.postMessage(JSON.stringify({type:'player:togglePlay'}),'*');
+    if(isBroadcast) socket.emit('play',{time:0});
+  }
+}
+
+function skip(s){
+  if(currentType==='video'&&vid){
+    vid.currentTime=Math.max(0,vid.currentTime+s);
+    // seeked автоматически пошлёт seek в сеть
+  } else if(currentType==='youtube'&&ytPlayer){
+    const t=Math.max(0,ytPlayer.getCurrentTime()+s);
+    ytPlayer.seekTo(t,true);
+    if(isBroadcast&&!syncing) socket.emit('seek',{time:t});
+  }
+}
+
+function seekV(e){
+  if(!dur) return;
+  const r=document.getElementById('prog').getBoundingClientRect();
+  const t=Math.max(0,Math.min(dur,((e.clientX-r.left)/r.width)*dur));
+  if(currentType==='video'&&vid){
+    vid.currentTime=t; // seeked пошлёт socket
+  } else if(currentType==='youtube'&&ytPlayer){
+    ytPlayer.seekTo(t,true);
+    if(isBroadcast&&!syncing) socket.emit('seek',{time:t});
+  }
+}
+
+function setVol(v){
+  const val=parseFloat(v);
+  if(currentType==='video'&&vid) vid.volume=val;
+  else if(currentType==='youtube'&&ytPlayer) ytPlayer.setVolume(val*100);
+}
+function goFull(){ const w=document.getElementById('vw'); if(w.requestFullscreen) w.requestFullscreen(); }
+
+// ═══════════════════════════════════════════════
+// ПРИМЕНЕНИЕ КОМАНД С СЕРВЕРА
+// ═══════════════════════════════════════════════
+function remotePlay(time){
+  withSync(()=>{
+    if(currentType==='video'&&vid){
+      vid.currentTime=time;
+      vid.play().catch(()=>{});
+      setPbtn(true);
+    } else if(currentType==='youtube'&&ytPlayer){
+      ytPlayer.seekTo(time,true);
+      ytPlayer.playVideo();
+      setPbtn(true);
+    } else if(currentType==='rutube'&&rtFrame){
+      rtFrame.contentWindow.postMessage(JSON.stringify({type:'player:play'}),'*');
+    }
+  }, 800);
+}
+
+function remotePause(time){
+  withSync(()=>{
+    if(currentType==='video'&&vid){
+      vid.currentTime=time;
+      vid.pause();
+      setPbtn(false);
+    } else if(currentType==='youtube'&&ytPlayer){
+      ytPlayer.seekTo(time,true);
+      ytPlayer.pauseVideo();
+      setPbtn(false);
+    } else if(currentType==='rutube'&&rtFrame){
+      rtFrame.contentWindow.postMessage(JSON.stringify({type:'player:pause'}),'*');
+    }
+  }, 600);
+}
+
+function remoteSeek(time){
+  withSync(()=>{
+    if(currentType==='video'&&vid) vid.currentTime=time;
+    else if(currentType==='youtube'&&ytPlayer) ytPlayer.seekTo(time,true);
+  }, 500);
+}
+
+// ═══════════════════════════════════════════════
+// SOCKET EVENTS
+// ═══════════════════════════════════════════════
+socket.on('sys_msg', msg=>sys(msg));
+socket.on('chat_msg',({user,text})=>addMsg(user,text));
+socket.on('users_update',users=>{
+  document.getElementById('ucnt').textContent=users.length+' чел.';
+});
+
+socket.on('video_loaded',({src,videoType})=>{
+  if(videoType==='local'){
+    sys('📁 Участник загрузил локальный файл. Загрузи тот же файл через "Файл с ПК" чтобы синхронизироваться.');
+    return;
+  }
+  sys('Участник загрузил видео');
+  initByType(src,videoType,false);
+});
+
+socket.on('remote_play', ({time})=>remotePlay(time));
+socket.on('remote_pause',({time})=>remotePause(time));
+socket.on('remote_seek', ({time})=>remoteSeek(time));
+
+socket.on('sync_state',({videoSrc,videoType,playing,time})=>{
+  if(!videoSrc||videoSrc==='__local__'){
+    if(videoType==='local') sys('В комнате играет локальный файл — загрузи его через "Файл с ПК".');
+    return;
+  }
+  initByType(videoSrc,videoType,false);
+  setTimeout(()=>{
+    playing ? remotePlay(time) : remotePause(time);
+  }, 1500);
+});
+
+// ═══════════════════════════════════════════════
+// UTIL
+// ═══════════════════════════════════════════════
+function initByType(src,videoType,broadcast){
+  if(videoType==='youtube') buildYTPlayer(src,broadcast);
+  else if(videoType==='rutube') buildRutubePlayer(src,broadcast);
+  else buildVideoPlayer(src,broadcast);
+}
+
+function extractYTId(url){
+  const m=url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{11})/);
+  return m?m[1]:null;
+}
+function extractRTId(url){
+  const m=url.match(/rutube\.ru\/(?:video|play\/embed)\/([a-f0-9]+)/i);
+  return m?m[1]:null;
+}
+
+function getCurrentTime(){
+  if(currentType==='video'&&vid) return vid.currentTime;
+  if(currentType==='youtube'&&ytPlayer&&typeof ytPlayer.getCurrentTime==='function') return ytPlayer.getCurrentTime();
+  return 0;
+}
+
+function destroyAll(){
+  if(ytPollTimer){ clearInterval(ytPollTimer); ytPollTimer=null; }
+  if(ytPlayer){ try{ ytPlayer.destroy(); }catch(e){} ytPlayer=null; }
+  if(vid){ vid.pause(); vid.src=''; vid=null; }
+  rtFrame=null; currentType=null; dur=0; syncing=false;
+}
+function resetUI(){
+  document.getElementById('vw').innerHTML=`
+    <div class="vplace"><i class="ti ti-device-tv"></i>
+    <h2>Выбери источник видео</h2>
+    <p>Файл с ПК, прямая ссылка, YouTube или Rutube</p></div>`;
+  document.getElementById('ctrls').style.display='none';
+  document.getElementById('pf').style.width='0%';
+  document.getElementById('tdisp').textContent='0:00 / 0:00';
+  setRutubeMode(false);
+}
+function setRutubeMode(on){
+  document.getElementById('rt-note').style.display=on?'inline':'none';
+  document.getElementById('volr').style.display=on?'none':'flex';
+  ['skipbk','skipfw','prog'].forEach(id=>{
+    const el=document.getElementById(id);
+    el.style.opacity=on?'0.3':''; el.style.pointerEvents=on?'none':'';
+  });
+}
+function setPbtn(playing){
+  document.getElementById('pbtn').innerHTML=playing
+    ?'<i class="ti ti-player-pause"></i>'
+    :'<i class="ti ti-player-play"></i>';
+}
+function fmt(s){
+  if(!isFinite(s)||isNaN(s)) return '0:00';
+  s=Math.max(0,s); const m=Math.floor(s/60),sc=Math.floor(s%60);
+  return `${m}:${sc<10?'0':''}${sc}`;
+}
+function updT(){
+  document.getElementById('tdisp').textContent=fmt(getCurrentTime())+' / '+fmt(dur);
+}
+
+// ── ЧАТ ──────────────────────────────────────────────────────
+function sendMsg(){
+  const i=document.getElementById('minp'),t=i.value.trim(); if(!t) return;
+  socket.emit('chat_msg',{text:t}); i.value='';
+}
+function sys(t){
+  const c=document.getElementById('msgs'); if(!c) return;
+  const e=document.createElement('div'); e.className='msys'; e.textContent=t;
+  c.appendChild(e); c.scrollTop=c.scrollHeight;
+}
+function addMsg(who,txt){
+  const c=document.getElementById('msgs'); if(!c) return;
+  const e=document.createElement('div'); e.className='msg';
+  e.innerHTML=`<span class="mw">${who}</span><span class="mt">${txt}</span>`;
+  c.appendChild(e); c.scrollTop=c.scrollHeight;
+}
+function toast(msg){
+  const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2400);
+}
+function copyCode(){
+  const c=document.getElementById('rcode').textContent;
+  navigator.clipboard&&navigator.clipboard.writeText(c);
+  toast('Код скопирован: '+c);
+}
+</script>
+</body>
+</html>
